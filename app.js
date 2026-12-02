@@ -72,7 +72,7 @@ async function reconnect() {
 }
 function leaveLocally(message) {
   if (net) { try { net.close(); } catch {} net = null; }
-  session = null; state = null; ui.sel = null; ui.demand = null; ui.modalKey = null; ui.lastEvent = null; ui.logLen = null;
+  session = null; state = null; ui.sel = null; ui.demand = null; ui.modalKey = null; ui.lastEvent = null; ui.logLen = null; ui.pins = null;
   write(SESSION_KEY, null);
   $('#decision').hidden = true;
   setUrl(null);
@@ -148,7 +148,7 @@ const clock = deadline => deadline ? `<span class="clock" data-deadline="${deadl
 /* ---------- render ---------- */
 function render() {
   if (!state) return;
-  if (state.phase === 'lobby') { show('lobby'); renderLobby(); $('#decision').hidden = true; ui.modalKey = null; ui.lastEvent = null; ui.logLen = null; }
+  if (state.phase === 'lobby') { show('lobby'); renderLobby(); $('#decision').hidden = true; ui.modalKey = null; ui.lastEvent = null; ui.logLen = null; ui.pins = null; }
   else { show('game'); renderGame(); }
   tick();
 }
@@ -195,7 +195,7 @@ function renderGame() {
   if (!g) return;
   if (ui.sel != null && (!seat(ui.sel) || !seat(ui.sel).alive || ui.sel === me())) ui.sel = null;
   renderStatus();
-  renderTable(g);
+  renderBoard(g);
   renderSide(g);
   renderBar(g);
   renderDecision(g);
@@ -209,20 +209,11 @@ function measureBar() {
 window.addEventListener('resize', measureBar);
 
 /* ---------- phone panel tabs ---------- */
-// On phones the tabs open and close a sheet over the table; on wider screens they
-// just switch which panel shows.
+// On narrower screens the side panels share one space; the tabs switch between them.
 const phone = window.matchMedia('(max-width: 920px)');
-function setTab(name, open) {
-  const lay = $('#layout');
-  if (phone.matches) {
-    const isOpen = lay.dataset.sheet === 'open';
-    if (open === undefined) open = !(isOpen && lay.dataset.mtab === name);
-    lay.dataset.sheet = open ? 'open' : '';
-  }
-  lay.dataset.mtab = name;
-  $$('.mtabs [data-mtab]').forEach(b => {
-    b.setAttribute('aria-selected', String(b.dataset.mtab === name && (!phone.matches || lay.dataset.sheet === 'open')));
-  });
+function setTab(name) {
+  $('#layout').dataset.mtab = name;
+  $$('.mtabs [data-mtab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.mtab === name)));
 }
 $$('.mtabs [data-mtab]').forEach(b => b.onclick = () => setTab(b.dataset.mtab));
 
@@ -267,7 +258,7 @@ function animateEvents(g) {
   for (const e of fresh) { setTimeout(() => playEvent(e), delay); delay += e.type === 'deal' ? 350 : 200; }
 }
 function spot(id) {
-  const el = id === 'public' ? document.querySelector('#table .center h2') : document.querySelector(`.seat-wrap[data-seat="${CSS.escape(id)}"] .avatar`);
+  const el = id === 'public' ? document.querySelector('#notice .notice-board b') : document.querySelector(`.seat-wrap[data-seat="${CSS.escape(id)}"] .avatar`);
   if (!el) return null;
   const r = el.getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -293,6 +284,15 @@ function ring(id, cls, delay = 0) {
     { transform: `translate(${p.x}px,${p.y}px) scale(.8)`, opacity: .9 },
     { transform: `translate(${p.x}px,${p.y}px) scale(1.7)`, opacity: 0 }
   ], { duration: 800, delay, easing: 'ease-out' });
+}
+function ringAt(target) {
+  if (reduceMotion.matches) return;
+  const r = target.getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  play(fxEl('ring'), [
+    { transform: `translate(${x}px,${y}px) scale(.6)`, opacity: .9 },
+    { transform: `translate(${x}px,${y}px) scale(1.6)`, opacity: 0 }
+  ], { duration: 800, easing: 'ease-out' });
 }
 function label(id, text) {
   const p = spot(id);
@@ -324,65 +324,103 @@ function playEvent(e) {
     case 'demand': beam(e.from, e.to); ring(e.to); label(e.to, 'Demand'); break;
     case 'refuse': label(e.from, 'Refused'); break;
     case 'leak': fly(e.from, 'public', 'leak', e.value); break;
-    case 'arrest': ring(e.to); ring(e.to, '', 250); label(e.to, 'Imprisoned'); break;
+    case 'arrest': ring(e.to); ring(e.to, '', 250); label(e.to, 'Jailed'); break;
     case 'deal': for (let i = 0; i < e.n; i++) fly(e.from, e.to, '', '', i * 140); break;
   }
 }
 
 
-function renderTable(g) {
+// The board: a row of wanted posters (one per player, you first), the town map with a
+// pin on every crime scene you know, and the notice board for leaked clues.
+function renderBoard(g) {
   const order = g.seats.map(s => s.id);
   const mi = Math.max(0, order.indexOf(me()));
   const rot = order.slice(mi).concat(order.slice(0, mi));
-  const n = rot.length;
-  const latest = g.log.length ? g.log[g.log.length - 1].text : '';
-  const pub = g.public.length
-    ? `<div class="record">${g.public.map(c => `<span class="chip">${esc(clueLabel(c.owner, c.trait).replace(/^./, x => x.toUpperCase()))}: <span class="val">${esc(c.value)}</span></span>`).join('')}</div>`
-    : '<div class="none">Nothing leaked yet</div>';
-  const seats = rot.map((pid, i) => {
-    const ang = (90 + i * 360 / n) * Math.PI / 180;
-    const x = 50 + 50 * Math.cos(ang), y = 50 + 50 * Math.sin(ang);
-    return seatHTML(seat(pid), x, y, g);
-  }).join('');
-  const t = $('#table');
-  t.classList.toggle('crowded', n >= 6);
-  t.innerHTML = `<div class="center"><h2>Public record</h2>${pub}<div class="latest">${esc(latest)}</div></div>${seats}`;
-  t.querySelectorAll('[data-arrest]').forEach(b => b.onclick = e => {
+  const posters = $('#posters');
+  posters.style.setProperty('--n', rot.length);
+  posters.innerHTML = rot.map(pid => seatHTML(seat(pid), g)).join('');
+  posters.querySelectorAll('[data-arrest]').forEach(b => b.onclick = e => {
     e.stopPropagation();
     b.disabled = true;
     act('arrest', { target: b.dataset.arrest });
   });
-  t.querySelectorAll('button.seat').forEach(b => b.onclick = () => {
-    const id = b.dataset.pid;
-    ui.sel = ui.sel === id ? null : id;
-    if (ui.sel) setTab('notes', phone.matches ? $('#layout').dataset.sheet === 'open' : undefined);
-    renderGame(); tick();
-  });
+  posters.querySelectorAll('button.seat').forEach(b => b.onclick = () => pick(b.dataset.pid, true));
+
+  const pins = mapPins(g);
+  window.LeverageMap.render($('#map'), pins, id => pick(id, false));
+  dropNewPins(pins);
+
+  const latest = g.log.length ? g.log[g.log.length - 1].text : '';
+  $('#notice').innerHTML = `<div class="notice-board"><b>Notice board</b>${g.public.length
+    ? g.public.map(c => `<span class="chip">${esc(clueLabel(c.owner, c.trait).replace(/^./, x => x.toUpperCase()))}: <span class="val">${esc(c.value)}</span></span>`).join('')
+    : '<span class="none">Nothing posted yet</span>'}</div><div class="latest">${esc(latest)}</div>`;
 }
-function seatHTML(s, x, y, g) {
+function pick(id, toggle) {
+  if (!id || id === me()) return;
+  ui.sel = toggle && ui.sel === id ? null : id;
+  if (ui.sel) setTab('notes');
+  renderGame(); tick();
+}
+// A pin for every crime scene you know: yours, ones you hold, and ones on the notice board.
+function mapPins(g) {
+  const pins = [];
+  const mine = g.myCrime.find(c => c.trait === 'Crime scene');
+  if (mine) pins.push({ loc: mine.value, id: me(), initial: 'You', kind: 'you', label: 'Your crime scene', posted: mine.status === 'public' });
+  for (const s of g.seats) {
+    if (s.id === me()) continue;
+    const c = g.cases[s.id].find(c => c.trait === 'Crime scene');
+    if (!c || c.status === 'hidden') continue;
+    const name = pinfo(s.id).name;
+    pins.push({ loc: c.value, id: s.id, initial: (name[0] || '?').toUpperCase(), kind: s.alive ? 'them' : 'jailed',
+      label: `${name}’s crime scene`, posted: c.status === 'public', selected: ui.sel === s.id });
+  }
+  return pins;
+}
+// New pins drop onto the map with a little bounce.
+function dropNewPins(pins) {
+  const keys = new Set(pins.map(p => `${p.id}@${p.loc}`));
+  const before = ui.pins;
+  ui.pins = keys;
+  if (!before) return; // first view: just show them
+  for (const p of pins) {
+    if (before.has(`${p.id}@${p.loc}`)) continue;
+    const el = document.querySelector(`#map [data-pin="${CSS.escape(p.id)}"] .drop`);
+    if (!el) continue;
+    if (!reduceMotion.matches) {
+      el.animate([
+        { transform: 'translateY(-90px)', opacity: 0 },
+        { transform: 'translateY(0)', opacity: 1, offset: .6 },
+        { transform: 'translateY(-14px)', offset: .78 },
+        { transform: 'translateY(0)' }
+      ], { duration: 900, easing: 'ease-in' });
+    }
+    setTimeout(() => ringAt(el), reduceMotion.matches ? 0 : 520);
+  }
+}
+function seatHTML(s, g) {
   const p = pinfo(s.id), mine = s.id === me();
   const waiting = state.phase === 'playing' && g.waitingOn === s.id;
   let meta = '', dots = '';
-  if (!s.alive) meta = 'In prison';
+  if (!s.alive) meta = 'In jail';
   else {
     meta = `Holding ${s.hand} clue${s.hand === 1 ? '' : 's'}`;
     if (!mine) {
-      if (s.progress === 3) meta += '<br><span class="danger">One clue from prison</span>';
+      if (s.progress === 3) meta += '<br><span class="danger">One clue from jail</span>';
       dots = `<span class="dots" aria-label="You have ${s.progress} of 4 clues on ${esc(p.name)}">${[0, 1, 2, 3].map(i => `<span class="dot${i < s.progress ? ' on' : ''}"></span>`).join('')}</span>`;
     }
   }
   if (p.bot && !mine) meta += '<br>Bot';
   else if (!p.connected && !mine) meta += '<br><span class="danger">Offline</span>';
-  let short = s.alive ? `${s.hand} clue${s.hand === 1 ? '' : 's'}` : 'In prison';
+  let short = s.alive ? `${s.hand} clue${s.hand === 1 ? '' : 's'}` : 'In jail';
   if (waiting) { meta = `${mine ? 'Your move' : 'Deciding'} ${clock(g.deadline)}`; short = clock(g.deadline); }
   const cls = `seat${mine ? ' you' : ''}${waiting ? ' waiting' : ''}${s.alive ? '' : ' dead'}${!p.connected ? ' away' : ''}`;
   const inner = `<span class="tag${s.tag ? '' : ' blank'}">${esc(s.tag || '.')}</span>
     <span class="avatar">${mine ? 'You' : esc(p.name[0] || '?')}</span>
     <span class="plate"><b>${esc(mine ? 'You' : p.name)}</b><small class="m-long">${meta}</small><small class="m-short">${short}</small>${dots}</span>
-    ${s.alive ? '' : '<span class="stamp">Imprisoned</span>'}`;
-  const style = `style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"`;
+    ${s.alive ? '' : '<span class="stamp">Jailed</span>'}`;
+  const style = '';
   const arrest = s.canArrest && state.phase === 'playing'
-    ? `<button class="arrest" data-arrest="${esc(s.id)}" aria-label="Imprison ${esc(p.name)}">Imprison</button>` : '';
+    ? `<button class="arrest" data-arrest="${esc(s.id)}" aria-label="Jail ${esc(p.name)}">Jail</button>` : '';
   if (mine) return `<div class="seat-wrap" data-seat="${esc(s.id)}" ${style}><div class="${cls}">${inner}</div></div>`;
   return `<div class="seat-wrap" data-seat="${esc(s.id)}" ${style}>${arrest}<button class="${cls}" data-pid="${esc(s.id)}" aria-pressed="${ui.sel === s.id}" aria-label="${esc(p.name)}" ${s.alive ? '' : 'disabled'}>${inner}</button></div>`;
 }
@@ -396,22 +434,35 @@ function renderSide(g) {
     return slotHTML(c.trait, `<span class="val">${esc(c.value)}</span><span class="hint">${where}</span>`);
   }).join('');
 
-  // Case notes show only the suspect you've tapped, so the panel never needs scrolling.
-  const sel = ui.sel ? g.seats.find(s => s.id === ui.sel) : null;
+  // The map key: the selected outlaw's full case on top, then everyone whose crime scene
+  // you haven't found yet, with whatever you do know about them.
+  const others = g.seats.filter(s => s.id !== me());
+  const scene = s => g.cases[s.id].find(c => c.trait === 'Crime scene');
+  const sel = ui.sel ? others.find(s => s.id === ui.sel) : null;
+  let html = '';
   if (sel) {
     const name = pinfo(sel.id).name;
-    $('#notesTitle').textContent = `Case notes on ${name}`;
-    const status = sel.canArrest ? '<p class="case-status hot">You have every clue. Press Imprison above their seat.</p>'
-      : `<p class="case-status">You have ${sel.progress} of 4 clues on ${esc(name)}’s crime.</p>`;
-    $('#caseNotes').innerHTML = status + g.cases[sel.id].map((c, i) => {
-      if (c.status === 'public') return slotHTML(c.trait, `<span class="val pub">${esc(c.value)}</span><span class="hint">On the public record</span>`);
+    const sc = scene(sel);
+    const where = sc && sc.status !== 'hidden' ? `Pinned at ${esc(sc.value.replace(/^The /, 'the '))}.` : 'Not on the map yet.';
+    const status = sel.canArrest ? `<p class="case-status hot">You have every clue. Press Jail on ${esc(name)}’s poster.</p>`
+      : `<p class="case-status">You have ${sel.progress} of 4 clues. ${where}</p>`;
+    html += `<div class="case sel"><div class="case-head"><b>${esc(name)}</b>${sel.alive ? '' : '<span class="count">In jail</span>'}</div>${status}` + g.cases[sel.id].map((c, i) => {
+      if (c.status === 'public') return slotHTML(c.trait, `<span class="val pub">${esc(c.value)}</span><span class="hint">On the notice board</span>`);
       if (c.status === 'mine') return slotHTML(c.trait, `<span class="val">${esc(c.value)}</span><span class="hint">You hold this</span>`);
       return slotHTML(c.trait, `<span class="redact" style="width:${45 + (c.cid * 37 + i * 11) % 45}%"></span><span class="hint">${seenText(c.seenWith)}</span>`);
-    }).join('');
-  } else {
-    $('#notesTitle').textContent = 'Case notes';
-    $('#caseNotes').innerHTML = '<p class="empty">Tap a suspect at the table to see what you have on them.</p>';
+    }).join('') + '</div>';
   }
+  const unplaced = others.filter(s => s.alive && s.id !== ui.sel && (!scene(s) || scene(s).status === 'hidden'));
+  const placed = others.filter(s => s.alive && s.id !== ui.sel && scene(s) && scene(s).status !== 'hidden').length;
+  html += `<p class="key-head">Not on the map yet${placed ? ` <span>(${placed} pinned)</span>` : ''}</p>`;
+  html += unplaced.length ? unplaced.map(s => {
+    const known = g.cases[s.id].filter(c => c.status !== 'hidden').map(c => `${c.trait}: ${c.value}`);
+    return `<button class="key-row" data-case="${esc(s.id)}"><b>${esc(pinfo(s.id).name)}</b><span>${known.length ? esc(known.join(' · ')) : 'Nothing found yet'}</span></button>`;
+  }).join('') : '<p class="empty">Everyone left is on the map.</p>';
+  if (!sel) html = '<p class="empty">Tap a poster or a pin to see an outlaw’s case.</p>' + html;
+  $('#caseNotes').innerHTML = html;
+  $('#notesTitle').textContent = 'Map key';
+  $$('[data-case]').forEach(b => b.onclick = () => pick(b.dataset.case, false));
 
   const logEl = $('#log');
   const atTop = logEl.scrollTop < 8;
@@ -437,7 +488,7 @@ function renderBar(g) {
     const w = g.end.winnerId, iWon = w === me();
     const title = iWon ? 'You win' : `${pinfo(w).name} wins`;
     const body = g.end.reason === 'last'
-      ? (iWon ? 'Everyone else is behind bars, and your crime stays unsolved.' : `${pinfo(w).name} is the last suspect still free.`)
+      ? (iWon ? 'Everyone else is behind bars, and your crime stays unsolved.' : `${pinfo(w).name} is the last outlaw still free.`)
       : `Time ran out after ${g.maxRounds} rounds. ${iWon ? 'You' : pinfo(w).name} came closest to solving a crime.`;
     bar.innerHTML = `<div class="ab-info"><b>${esc(title)}</b><span>${esc(body)}</span></div>
       <div class="ab-controls">${isHost()
@@ -447,7 +498,7 @@ function renderBar(g) {
     return;
   }
   if (mySeat && !mySeat.alive) {
-    bar.innerHTML = `<div class="ab-info"><b>You’re in prison</b><span>Someone pieced together your crime. You can keep watching until the game ends.</span></div>`;
+    bar.innerHTML = `<div class="ab-info"><b>You’re in jail</b><span>Someone pieced together your crime. You can keep watching until the game ends.</span></div>`;
     return;
   }
   const pd = g.pending;
@@ -464,7 +515,7 @@ function renderBar(g) {
   } else if (!myTurn) {
     info = `<b>${esc(pinfo(g.turn).name)}’s turn</b><span>Watch the table. ${clock(g.deadline)}</span>`;
   } else if (!t) {
-    info = `<b>Your turn ${clock(g.deadline)}</b><span>Tap a suspect at the table to target them.</span>`;
+    info = `<b>Your turn ${clock(g.deadline)}</b><span>Tap an outlaw’s wanted poster to target them.</span>`;
   } else {
     const lev = g.myHand.filter(c => c.owner === t && !g.public.some(p => p.cid === c.cid)).length;
     const noTake = tSeat && !tSeat.takeable && tSeat.hand ? ` ${esc(pinfo(t).name)} has nothing new you can copy.` : '';
@@ -474,7 +525,7 @@ function renderBar(g) {
       : `You hold nothing on ${esc(name)}. A threat would be a bluff.`}${noTake}</span>`;
   }
   const ready = g.seats.filter(s => s.canArrest).map(s => pinfo(s.id).name);
-  if (ready.length) info += `<span class="ready">You have every clue on ${esc(ready.join(' and '))}. Press Imprison above ${ready.length === 1 ? 'them' : 'a suspect'} whenever you like.</span>`;
+  if (ready.length) info += `<span class="ready">You have every clue on ${esc(ready.join(' and '))}. Press Jail on ${ready.length === 1 ? 'their poster' : 'a poster'} whenever you like.</span>`;
   const can = myTurn && t;
   const opts = can ? demandOptions(g) : '';
   bar.innerHTML = `<div class="ab-info">${info}</div>

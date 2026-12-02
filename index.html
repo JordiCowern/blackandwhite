@@ -18,7 +18,7 @@
 <section id="home" class="home">
   <div class="home-card">
     <h1 class="wordmark">Leverage</h1>
-    <p class="lede">Everyone at the table has committed a crime. Gather every clue on someone to put them in prison before they do it to you.</p>
+    <p class="lede">Every outlaw in town has committed a crime. Track down every clue on someone and put them in jail before they do it to you.</p>
     <label for="nameInput">Screen name</label>
     <input id="nameInput" maxlength="16" autocomplete="nickname" placeholder="What should people call you?">
     <div class="home-actions">
@@ -69,19 +69,21 @@
   </div>
   <div class="layout" id="layout" data-mtab="notes" data-sheet="">
     <div class="mtabs" role="tablist" aria-label="Panels">
-      <button role="tab" data-mtab="notes" aria-selected="true">Case notes</button>
+      <button role="tab" data-mtab="notes" aria-selected="true">Map key</button>
       <button role="tab" data-mtab="crime" aria-selected="false">Your crime</button>
       <button role="tab" data-mtab="log" aria-selected="false">Log</button>
     </div>
     <aside class="logcol">
       <section class="box"><h2>What’s happened</h2><ol class="log" id="log"></ol></section>
     </aside>
-    <main class="tablecol">
-      <div class="tablewrap"><div class="table" id="table"></div></div>
+    <main class="tablecol board" id="board">
+      <div class="posters" id="posters"></div>
+      <div class="mapwrap"><svg class="map" id="map" role="img" aria-label="Map of the town"></svg></div>
+      <div class="notice" id="notice"></div>
     </main>
     <aside class="side">
       <section class="box" id="crimeBox"><h2>Your crime</h2><div id="myCrime"></div></section>
-      <section class="box" id="notesBox"><h2 id="notesTitle">Case notes</h2><div id="caseNotes"></div></section>
+      <section class="box" id="notesBox"><h2 id="notesTitle">Map key</h2><div id="caseNotes"></div></section>
     </aside>
   </div>
   <div class="actionbar"><div class="ab" id="actionbar"></div></div>
@@ -111,14 +113,12 @@
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rTitle">
     <h3 id="rTitle">How to play</h3>
     <ul>
-      <li>Each player has committed a crime, described by four clues: the crime, the crime scene, the motive and a witness. At the start every clue is dealt out evenly, and nobody holds their own.</li>
-      <li>On your turn, tap a suspect at the table. Either copy a random clue from them (they keep theirs, and you get a copy), or demand a clue about someone else’s crime (for example, “give me something on Mott”) and threaten to leak a clue about them if they refuse. If they hand one over, you get a random clue they hold on that crime that you don’t have yet, and it leaves their hand.</li>
-      <li>If they refuse, you choose whether to leak a clue about them that you hold. If you hold none, you were bluffing and back down, but nobody can tell which it was.</li>
-      <li>A leaked clue goes on the public record in the middle of the table and counts for everyone.</li>
-      <li>Once you hold all four clues on someone (counting public ones), an Imprison button appears above them. Press it whenever you like, even on someone else’s turn. You get half the clues they were holding, and the rest are handed out at random to the other suspects. Bots imprison at the start of their own turn.</li>
-      <li>You can never hold a clue about your own crime. It’s never dealt to you, you can’t demand it or copy it, and you’re never handed it after an arrest.</li>
-      <li>In games of 6 or more players, two clues about each crime have a second copy, so everyone starts with 6 cards. Holding either copy counts.</li>
-      <li>The last suspect still free wins. If nobody gets there in 25 rounds, whoever came closest to solving a crime wins.</li>
+      <li>Every player is an outlaw with a crime, described by four clues: the crime, the crime scene, the motive and a witness. At the start every clue is dealt out, and nobody ever holds a clue about their own crime.</li>
+      <li>The map shows the whole town. When you learn where someone’s crime happened, their pin drops on that spot. Until then, what you know about them waits in the map key.</li>
+      <li>On your turn, tap an outlaw’s wanted poster, then either copy a random clue from them (they keep theirs), or demand a clue about someone else’s crime and threaten to leak a clue about them if they refuse.</li>
+      <li>If they refuse, you can leak a clue you hold about them onto the notice board, where it counts for everyone. If you hold nothing on them you back down, and nobody can tell whether you were bluffing.</li>
+      <li>Once you hold all four clues on someone (counting the notice board), a Jail button appears on their poster. Press it any time, even on someone else’s turn. You get half the clues they were holding, and the rest go to the other outlaws.</li>
+      <li>The last outlaw still free wins. If nobody gets there in 25 rounds, whoever came closest to solving a crime wins.</li>
       <li>Turns have a clock. If time runs out you pass, refuse a demand, or back down.</li>
       <li>The game runs in the host’s browser. If the host closes their page, the room closes for everyone.</li>
     </ul>
@@ -132,6 +132,7 @@
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="config.js"></script>
 <script src="game.js"></script>
+<script src="map.js"></script>
 <script src="net.js"></script>
 <script src="app.js"></script>
 </body>

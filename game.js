@@ -5,14 +5,16 @@
 'use strict';
 
 const TRAITS = ['Crime', 'Crime scene', 'Motive', 'Witness'];
-// Each pool needs at least MAX_PLAYERS entries so no two players share a value.
+// Each pool needs at least MAX_PLAYERS entries so no two players share a value. The
+// crime scenes are the map's locations (app.js places them); there are far more of
+// them than players, so seeing a location on the map tells you nothing.
 const POOLS = {
-  'Crime': ['Art forgery', 'Jewel heist', 'Embezzlement', 'Smuggling', 'Bank fraud', 'Cat burglary', 'Counterfeiting', 'Stole the mayor’s prize goat', 'Insurance fraud', 'Fixed the bake-off'],
-  'Crime scene': ['The museum', 'The docks', 'City hall', 'The casino', 'A sleeper train', 'The opera house', 'The botanical garden', 'The bakery', 'The racetrack', 'The lighthouse'],
-  'Motive': ['Revenge', 'Gambling debt', 'Jealousy', 'Boredom', 'An inheritance', 'Ambition', 'Love', 'A dare', 'Blackmail', 'A family feud'],
-  'Witness': ['The night guard', 'A taxi driver', 'A nosy neighbor', 'The bartender', 'A child with a camera', 'The postman', 'A street musician', 'A pigeon keeper', 'The janitor', 'A tourist']
+  'Crime': ['Train robbery', 'Cattle rustling', 'Bank holdup', 'Horse theft', 'Claim jumping', 'Stagecoach robbery', 'Counterfeit gold', 'Cheating at cards', 'Moonshining', 'Jailbreak', 'Selling snake oil', 'Forged land deed'],
+  'Crime scene': ['The saloon', 'The bank', 'The sheriff’s office', 'The general store', 'The hotel', 'The church', 'The barber shop', 'The undertaker’s', 'The railroad depot', 'The stable', 'The blacksmith', 'The telegraph office', 'The water tower', 'The gold mine', 'The river crossing', 'The cattle ranch', 'The canyon pass', 'The abandoned fort'],
+  'Motive': ['Gold fever', 'An old feud', 'Gambling debt', 'Revenge', 'A broken engagement', 'A land grab', 'Jealousy', 'Bounty money', 'Wounded pride', 'A dare from a rival gang', 'Saving the family ranch'],
+  'Witness': ['The undertaker', 'The telegraph operator', 'The bartender', 'A stagecoach driver', 'The deputy', 'An old prospector', 'The schoolteacher', 'The blacksmith’s apprentice', 'A traveling preacher', 'A cattle drover', 'The piano player']
 };
-const BOT_NAMES = ['Vera', 'Mott', 'Quill', 'Juno', 'Abel', 'Ines', 'Rook', 'Tamsin', 'Otto', 'Wren'];
+const BOT_NAMES = ['Dusty', 'Belle', 'Hank', 'Clem', 'Ruby', 'Silas', 'Mae', 'Jeb', 'Cora', 'Wyatt'];
 
 const LIMITS = {
   MIN_PLAYERS: 4,
@@ -254,7 +256,7 @@ class Room {
     if (this.current() !== pid) throw userError('It’s not your turn.');
   }
   requireTarget(pid, t) {
-    if (!this.g.st[t] || t === pid || !this.S(t).alive) throw userError('Pick another suspect who isn’t in prison.');
+    if (!this.g.st[t] || t === pid || !this.S(t).alive) throw userError('Pick another outlaw who isn’t in jail.');
   }
   cmdRandom(pid, t) {
     this.requireTurn(pid); this.requireTarget(pid, t);
@@ -270,7 +272,7 @@ class Room {
     if (!o) throw userError('Pick whose crime you want a clue about.');
     if (about === pid) throw userError('You can’t demand clues about your own crime.');
     if (about === t) throw userError('Nobody ever holds clues about their own crime.');
-    if (!o.alive) throw userError('That suspect is already in prison.');
+    if (!o.alive) throw userError('That outlaw is already in jail.');
     if (this.S(about).secrets.every(c => this.has(pid, c))) throw userError(`You already have every clue on ${this.name(about)}’s crime.`);
     this.doDemand(pid, t, about);
   }
@@ -281,8 +283,8 @@ class Room {
   }
   cmdArrest(pid, x) {
     if (this.phase !== 'playing' || !this.g) throw userError('The game isn’t running.');
-    if (!this.g.st[pid] || !this.S(pid).alive) throw userError('You’re in prison.');
-    if (!this.g.st[x] || x === pid || !this.S(x).alive) throw userError('Pick a suspect who isn’t in prison.');
+    if (!this.g.st[pid] || !this.S(pid).alive) throw userError('You’re in jail.');
+    if (!this.g.st[x] || x === pid || !this.S(x).alive) throw userError('Pick an outlaw who isn’t in jail.');
     if (!this.canArrest(pid, x)) throw userError('You don’t have every clue on their crime yet.');
     this.arrest(pid, x);
   }
@@ -405,15 +407,15 @@ class Room {
     const split = this.splitHand(taken, p, x);
     this.event({ type: 'arrest', from: p, to: x });
     for (const [pid, cds] of split) this.event({ type: 'deal', from: x, to: pid, n: cds.length });
-    sx.tag = 'In prison';
+    sx.tag = 'In jail';
     this.tag(p, 'Made an arrest');
     const n = taken.length, kept = (split.get(p) || []).length;
     const rest = [...split.values()].reduce((s, a) => s + a.length, 0) - kept;
     this.log('elim', v => {
-      let t = `${this.nm(p, v)} ${this.vb(p, v, 'put', 'puts')} ${x === v ? 'you' : this.name(x)} in prison, holding every clue on ${this.pos(x, v)} crime.`;
+      let t = `${this.nm(p, v)} ${this.vb(p, v, 'put', 'puts')} ${x === v ? 'you' : this.name(x)} in jail, holding every clue on ${this.pos(x, v)} crime.`;
       if (!n) return t;
       t += ` ${this.nm(p, v)} ${this.vb(p, v, 'take', 'takes')} ${kept} of the ${n} clue${n === 1 ? '' : 's'} ${x === v ? 'you were' : 'they were'} holding`;
-      return t + (rest ? `, and the other ${rest} ${rest === 1 ? 'is' : 'are'} handed out among the other suspects.` : '.');
+      return t + (rest ? `, and the other ${rest} ${rest === 1 ? 'is' : 'are'} handed out among the other outlaws.` : '.');
     });
     for (const [pid, cds] of split) {
       this.log('', v => v === pid ? `From ${this.pos(x, v)} hand you receive ${cds.map(cd => { const c = this.clueOf(cd); return `${this.lbl(c, v)} (“${this.K(c).value}”)`; }).join(', ')}.` : null);
@@ -463,7 +465,7 @@ class Room {
     this.phase = 'ended';
     const w = end.winnerId;
     this.log('elim', v => end.reason === 'last'
-      ? `${this.nm(w, v)} ${this.vb(w, v, 'are', 'is')} the last suspect still free. ${w === v ? 'You win.' : this.name(w) + ' wins.'}`
+      ? `${this.nm(w, v)} ${this.vb(w, v, 'are', 'is')} the last outlaw still free. ${w === v ? 'You win.' : this.name(w) + ' wins.'}`
       : `Time’s up after ${LIMITS.MAX_ROUNDS} rounds. ${this.nm(w, v)} came closest to solving a crime and ${this.vb(w, v, 'win', 'wins')}.`);
   }
 

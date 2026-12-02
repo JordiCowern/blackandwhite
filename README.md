@@ -1,9 +1,13 @@
 # Leverage
 
-An online social deduction game for 4 to 8 players. Everyone has committed a crime, and
-the clues to each crime are scattered among the other players. Copy clues, demand them
-with threats, bluff, and once you hold every clue on someone, imprison them. The last
-suspect still free wins.
+An online social deduction game for 4 to 8 players, set in a wild western town. Every
+player is an outlaw with a crime, and the clues to each crime are scattered among the
+other players. Copy clues, demand them with threats, bluff, and once you hold every clue
+on someone, put them in jail. The last outlaw still free wins.
+
+The board is a map of the town with 18 locations, far more than there are players. When
+you learn where someone's crime happened, their pin drops on that spot. Until then,
+whatever you know about them waits in the map key.
 
 This version is a static site, so it runs on GitHub Pages with no server.
 
@@ -61,11 +65,14 @@ seats. Any static file server works for running it locally, for example
 - `net.js`: hosting and joining rooms through the message service, the encryption, and
   the `?net=local` stand-in.
 - `config.js`: which message services to use.
+- `map.js`: the town map, its 18 locations, and the pins.
 - `app.js`: the interface.
 
 ## Rules as built
 
-- Four clues per player: crime, crime scene, motive and witness. In games of 6 or more,
+- Four clues per player: crime, crime scene, motive and witness, all western (train
+  robbery, the gold mine, gold fever, the undertaker and so on). Crime scenes are the map's
+  locations. In games of 6 or more,
   two clues about each crime get a second copy, so hands start at 6 cards instead of 4.
   Holding any copy of a clue counts.
 - Nobody can ever hold a clue about their own crime: it isn't dealt to them, they can't
